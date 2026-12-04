@@ -1,0 +1,40 @@
+name: BeforeAI Engine Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: devel
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        uses: ./.github/actions/install-wasm-pack
+
+      - name: Build WASM
+        run: python3 scripts/measure_render_diff_wasm.py --profile release --build-mode standard
+
+      - name: Verify WASM
+        uses: ./.github/actions/verify-release-wasm
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: beforeai-rhwp-engine
+          path: pkg/
+          if-no-files-found: error
+          retention-days: 7
