@@ -1187,17 +1187,17 @@ impl Paginator {
                                 && matches!(cm.vert_align, crate::model::shape::VertAlign::Top)
                                 && cm.horizontal_offset > 0 && cm.vertical_offset >= 0
                                 && cm.height > 0 && cm.width > 0
-                                && cm.horizontal_offset.saturating_add(cm.width) <= col_w_hu
+                                && i64::from(cm.horizontal_offset) + i64::from(cm.width) <= i64::from(col_w_hu)
                             {
                                 if let (Some(anchor), Some(next)) = (para.line_segs.first(), paragraphs.get(para_idx + 1)) {
                                     if let Some(seg) = next.line_segs.first() {
-                                        let top = anchor.vertical_pos.saturating_add(cm.vertical_offset);
-                                        let bottom = top.saturating_add(cm.height);
+                                        let top = anchor.vertical_pos.saturating_add_unsigned(cm.vertical_offset);
+                                        let bottom = top.saturating_add_unsigned(cm.height);
                                         let empty = next.controls.is_empty() && next.text.chars().all(char::is_whitespace);
                                         if empty && next.line_segs.len() == 1
                                             && seg.vertical_pos >= top && seg.vertical_pos < bottom
                                             && seg.column_start >= 0 && seg.segment_width > 0
-                                            && seg.column_start.saturating_add(seg.segment_width) <= cm.horizontal_offset
+                                            && i64::from(seg.column_start) + i64::from(seg.segment_width) <= i64::from(cm.horizontal_offset)
                                         {
                                             wrap_around_cs = seg.column_start;
                                             wrap_around_sw = seg.segment_width;
