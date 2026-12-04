@@ -732,6 +732,8 @@ impl Paginator {
                 || stored_vpos_reset_break)
                 && !st.current_items.is_empty()
             {
+                #[cfg(not(target_arch = "wasm32"))]
+                eprintln!("beforeai pagination: para={} explicit={} style={} variant={} stored={} wrap={}", para_idx, force_page_break, para_style_break, variant_vpos_reset_break, stored_vpos_reset_break, wrap_around_cs);
                 self.process_page_break_with_storage(&mut st, storage)?;
             }
 
@@ -1060,6 +1062,10 @@ impl Paginator {
                                 && para_cs == wrap_around_cs && para_sw == wrap_around_sw
                         })
                 });
+                #[cfg(not(target_arch = "wasm32"))]
+                if narrow_empty_band.is_some() {
+                    eprintln!("beforeai wrap: para={} matched={} cs={} sw={}", para_idx, narrow_empty_match, para_cs, para_sw);
+                }
                 if narrow_empty_match || (narrow_empty_band.is_none() && (
                     para_cs == wrap_around_cs && para_sw == wrap_around_sw
                     || (any_seg_matches && (is_empty_para || wrap_around_any_seg))
