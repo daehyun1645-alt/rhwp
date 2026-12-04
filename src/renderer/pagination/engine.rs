@@ -452,6 +452,7 @@ impl Paginator {
         let mut wrap_around_cs: i32 = -1; // -1 = 비활성
         let mut wrap_around_sw: i32 = -1; // wrap zone의 segment_width
         let mut wrap_around_table_para: usize = 0; // 어울림 표의 문단 인덱스
+        let mut narrow_empty_band: Option<(i32, i32)> = None;
         let mut wrap_around_any_seg: bool = false; // true면 any_seg_matches만으로 어울림 판정
         let mut prev_pagination_para: Option<usize> = None; // vpos 보정용 이전 문단
 
@@ -719,7 +720,8 @@ impl Paginator {
             // [#1956] 명시적 쪽나누기 문단부터는 wrap 밴드 무효 — 새 쪽에는 anchor
             // 개체가 없으므로 후속 문단을 옆에 흡수하면 안 된다 (typeset.rs 동형).
             if (force_page_break || para_style_break) && wrap_around_cs >= 0 {
-                wrap_around_cs = -1;
+                narrow_empty_band = None;
+                    wrap_around_cs = -1;
                 wrap_around_sw = -1;
                 wrap_around_any_seg = false;
             }
@@ -1051,9 +1053,17 @@ impl Paginator {
                     - (page_def.margin_right as i32);
                 let sw0_match =
                     wrap_around_sw == 0 && is_empty_para && para_sw > 0 && para_sw < body_w / 2;
-                if para_cs == wrap_around_cs && para_sw == wrap_around_sw
+                let narrow_empty_match = narrow_empty_band.is_some_and(|(top, bottom)| {
+                    is_empty_para && para.line_segs.len() == 1
+                        && para.line_segs.first().is_some_and(|seg| {
+                            seg.vertical_pos >= top && seg.vertical_pos < bottom
+                                && para_cs == wrap_around_cs && para_sw == wrap_around_sw
+                        })
+                });
+                if narrow_empty_match || (narrow_empty_band.is_none() && (
+                    para_cs == wrap_around_cs && para_sw == wrap_around_sw
                     || (any_seg_matches && (is_empty_para || wrap_around_any_seg))
-                    || sw0_match
+                    || sw0_match))
                 {
                     // 어울림 문단: 표 옆에 배치 — pagination에서 높이 소비 없이 기록
                     // (표가 이미 이 공간을 차지하고 있음)
@@ -1069,6 +1079,7 @@ impl Paginator {
                     )?;
                     continue;
                 } else {
+                    narrow_empty_band = None;
                     wrap_around_cs = -1;
                     wrap_around_sw = -1;
                     wrap_around_any_seg = false;
@@ -1154,10 +1165,50 @@ impl Paginator {
                     let col_w_hu = st.layout.column_width_hu();
                     let band_full_width = anchor_sw > 0 && (anchor_sw - col_w_hu).abs() < 3000;
                     if !band_full_width {
-                        wrap_around_cs = anchor_cs;
+                        narrow_empty_band = None;
+                    wrap_around_cs = anchor_cs;
                         wrap_around_sw = anchor_sw;
                         wrap_around_table_para = para_idx;
                         wrap_around_any_seg = false;
+                    } else if !page_changed && st.col_count == 1 {
+                        // A full-width anchor can still have a narrow empty band beside
+                        // a paragraph-relative floating table. Use stored geometry only
+                        // for empty single-line paragraphs, never for visible text.
+                        let candidate = para.controls.iter().filter_map(|c| match c {
+                            Control::Table(t) if !t.common.treat_as_char => Some(t),
+                            _ => None,
+                        }).collect::<Vec<_>>();
+                        if let [table] = candidate.as_slice() {
+                            let cm = &table.common;
+                            if matches!(cm.text_wrap, crate::model::shape::TextWrap::Square)
+                                && matches!(cm.vert_rel_to, crate::model::shape::VertRelTo::Para)
+                                && matches!(cm.horz_rel_to, crate::model::shape::HorzRelTo::Column)
+                                && matches!(cm.horz_align, crate::model::shape::HorzAlign::Left)
+                                && matches!(cm.vert_align, crate::model::shape::VertAlign::Top)
+                                && cm.horizontal_offset > 0 && cm.vertical_offset >= 0
+                                && cm.height > 0 && cm.width > 0
+                                && cm.horizontal_offset.saturating_add(cm.width) <= col_w_hu
+                            {
+                                if let (Some(anchor), Some(next)) = (para.line_segs.first(), paragraphs.get(para_idx + 1)) {
+                                    if let Some(seg) = next.line_segs.first() {
+                                        let top = anchor.vertical_pos.saturating_add(cm.vertical_offset);
+                                        let bottom = top.saturating_add(cm.height);
+                                        let empty = next.controls.is_empty() && next.text.chars().all(char::is_whitespace);
+                                        if empty && next.line_segs.len() == 1
+                                            && seg.vertical_pos >= top && seg.vertical_pos < bottom
+                                            && seg.column_start >= 0 && seg.segment_width > 0
+                                            && seg.column_start.saturating_add(seg.segment_width) <= cm.horizontal_offset
+                                        {
+                                            wrap_around_cs = seg.column_start;
+                                            wrap_around_sw = seg.segment_width;
+                                            wrap_around_table_para = para_idx;
+                                            wrap_around_any_seg = false;
+                                            narrow_empty_band = Some((top, bottom));
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1194,6 +1245,7 @@ impl Paginator {
                 let col_w_hu = st.layout.column_width_hu();
                 let band_full_width = anchor_sw > 0 && (anchor_sw - col_w_hu).abs() < 3000;
                 if (anchor_cs > 0 || anchor_sw > 0) && !band_full_width {
+                    narrow_empty_band = None;
                     wrap_around_cs = anchor_cs;
                     wrap_around_sw = anchor_sw;
                     wrap_around_table_para = para_idx;
