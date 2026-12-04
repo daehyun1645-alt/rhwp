@@ -734,6 +734,8 @@ impl Paginator {
             {
                 #[cfg(not(target_arch = "wasm32"))]
                 eprintln!("beforeai pagination: para={} explicit={} style={} variant={} stored={} wrap={}", para_idx, force_page_break, para_style_break, variant_vpos_reset_break, stored_vpos_reset_break, wrap_around_cs);
+                #[cfg(target_arch = "wasm32")]
+                web_sys::console::log_1(&format!("beforeai pagination: para={} explicit={} style={} variant={} stored={} wrap={}", para_idx, force_page_break, para_style_break, variant_vpos_reset_break, stored_vpos_reset_break, wrap_around_cs).into());
                 self.process_page_break_with_storage(&mut st, storage)?;
             }
 
@@ -1062,9 +1064,11 @@ impl Paginator {
                                 && para_cs == wrap_around_cs && para_sw == wrap_around_sw
                         })
                 });
-                #[cfg(not(target_arch = "wasm32"))]
                 if narrow_empty_band.is_some() {
+                    #[cfg(not(target_arch = "wasm32"))]
                     eprintln!("beforeai wrap: para={} matched={} cs={} sw={}", para_idx, narrow_empty_match, para_cs, para_sw);
+                    #[cfg(target_arch = "wasm32")]
+                    web_sys::console::log_1(&format!("beforeai wrap: para={} matched={} cs={} sw={}", para_idx, narrow_empty_match, para_cs, para_sw).into());
                 }
                 if narrow_empty_match || (narrow_empty_band.is_none() && (
                     para_cs == wrap_around_cs && para_sw == wrap_around_sw
